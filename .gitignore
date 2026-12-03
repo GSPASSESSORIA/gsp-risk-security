@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+*.sqlite3
+__pycache__/
+*.py[cod]
+.venv/
+media/
+private_uploads/
+*.pem
+*.key
+.coverage
+.pytest_cache/
