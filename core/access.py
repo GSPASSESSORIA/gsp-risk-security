@@ -15,12 +15,11 @@ def accessible_projects(user, *, topic, at=None):
 
     instant = at or timezone.now()
     return Project.objects.filter(
+        Q(grants__topic="") | Q(grants__topic=topic),
         active=True,
         organization__active=True,
         grants__user=user,
         grants__starts_at__lte=instant,
         grants__expires_at__gt=instant,
         grants__revoked_at__isnull=True,
-    ).filter(
-        Q(grants__topic="") | Q(grants__topic=topic)
     ).distinct()
