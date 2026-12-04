@@ -2,20 +2,16 @@ from django.db.models import Q
 from django.http import Http404
 from django.utils import timezone
 
-from .models import Project
+from .models import Project, ProjectGrant
 
 
 ACTION_ROLES = {
-    "read": {ProjectGrantRole.VIEWER, ProjectGrantRole.CONTRIBUTOR, ProjectGrantRole.REVIEWER, ProjectGrantRole.MANAGER},
-    "create": {ProjectGrantRole.CONTRIBUTOR, ProjectGrantRole.MANAGER},
-    "update": {ProjectGrantRole.CONTRIBUTOR, ProjectGrantRole.MANAGER},
-    "review": {ProjectGrantRole.REVIEWER, ProjectGrantRole.MANAGER},
-    "manage": {ProjectGrantRole.MANAGER},
+    "read": {ProjectGrant.Role.VIEWER, ProjectGrant.Role.CONTRIBUTOR, ProjectGrant.Role.REVIEWER, ProjectGrant.Role.MANAGER},
+    "create": {ProjectGrant.Role.CONTRIBUTOR, ProjectGrant.Role.MANAGER},
+    "update": {ProjectGrant.Role.CONTRIBUTOR, ProjectGrant.Role.MANAGER},
+    "review": {ProjectGrant.Role.REVIEWER, ProjectGrant.Role.MANAGER},
+    "manage": {ProjectGrant.Role.MANAGER},
 }
-
-# Keep role values centralized so permission checks fail closed for unknown actions.
-from .models import ProjectGrant
-ProjectGrantRole = ProjectGrant.Role
 
 
 def accessible_projects(user, *, topic, at=None):
@@ -46,12 +42,12 @@ def has_project_permission(user, project_id, *, topic, action, at=None):
 
     instant = at or timezone.now()
     return Project.objects.filter(
+        Q(grants__topic="") | Q(grants__topic=topic),
         pk=project_id,
         active=True,
         organization__active=True,
         grants__user=user,
         grants__role__in=allowed_roles,
-        Q(grants__topic="") | Q(grants__topic=topic),
         grants__starts_at__lte=instant,
         grants__expires_at__gt=instant,
         grants__revoked_at__isnull=True,
