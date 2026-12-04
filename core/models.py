@@ -22,7 +22,7 @@ class Project(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["organization", "code"], name="uniq_project_code_per_org")]
-        indexes = [models.Index(fields=["organization", "active"], name="core_projec_organiza_9e4b0a_idx")]
+        indexes = [models.Index(fields=["organization", "active"], name="proj_org_active_idx")]
 
     def __str__(self):
         return f"{self.organization}: {self.name}"
@@ -49,7 +49,7 @@ class ProjectGrant(models.Model):
             models.CheckConstraint(condition=Q(expires_at__gt=models.F("starts_at")), name="grant_expiry_after_start"),
             models.UniqueConstraint(fields=["project", "user", "topic", "starts_at"], name="uniq_project_grant_window"),
         ]
-        indexes = [models.Index(fields=["project", "user", "starts_at", "expires_at"], name="core_projec_project_4b6f6c_idx") ]
+        indexes = [models.Index(fields=["project", "user", "starts_at", "expires_at"], name="core_projec_project_4b6f6c_idx")]
 
     def clean(self):
         if self.expires_at and self.starts_at and self.expires_at <= self.starts_at:
