@@ -5,11 +5,23 @@ from django.utils import timezone
 from .models import Project
 
 
+ACTION_ROLES = {
+    "read": {ProjectGrantRole.VIEWER, ProjectGrantRole.CONTRIBUTOR, ProjectGrantRole.REVIEWER, ProjectGrantRole.MANAGER},
+    "create": {ProjectGrantRole.CONTRIBUTOR, ProjectGrantRole.MANAGER},
+    "update": {ProjectGrantRole.CONTRIBUTOR, ProjectGrantRole.MANAGER},
+    "review": {ProjectGrantRole.REVIEWER, ProjectGrantRole.MANAGER},
+    "manage": {ProjectGrantRole.MANAGER},
+}
+
+# Keep role values centralized so permission checks fail closed for unknown actions.
+from .models import ProjectGrant
+ProjectGrantRole = ProjectGrant.Role
+
+
 def accessible_projects(user, *, topic, at=None):
     """
     Return projects covered by one currently valid project-wide or
-    topic-specific grant. Use this queryset as the base for every
-    project-scoped read and write; never trust a client-supplied ID alone.
+    topic-specific grant. This is a read-scope queryset, not an action check.
     """
     if not getattr(user, "is_authenticated", False):
         return Project.objects.none()
@@ -24,6 +36,26 @@ def accessible_projects(user, *, topic, at=None):
         grants__expires_at__gt=instant,
         grants__revoked_at__isnull=True,
     ).distinct()
+
+
+def has_project_permission(user, project_id, *, topic, action, at=None):
+    """Check an explicit action against a live grant; unknown actions deny."""
+    allowed_roles = ACTION_ROLES.get(action)
+    if not allowed_roles or not getattr(user, "is_authenticated", False):
+        return False
+
+    instant = at or timezone.now()
+    return Project.objects.filter(
+        pk=project_id,
+        active=True,
+        organization__active=True,
+        grants__user=user,
+        grants__role__in=allowed_roles,
+        Q(grants__topic="") | Q(grants__topic=topic),
+        grants__starts_at__lte=instant,
+        grants__expires_at__gt=instant,
+        grants__revoked_at__isnull=True,
+    ).exists()
 
 
 def get_accessible_project_or_404(user, project_id, *, topic, at=None):
