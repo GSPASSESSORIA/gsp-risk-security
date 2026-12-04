@@ -41,10 +41,10 @@ class AccessibleProjectsTests(TestCase):
         self.project_a = Project.objects.create(organization=self.org_a, name="Projeto A", code="A")
         self.project_b = Project.objects.create(organization=self.org_b, name="Projeto B", code="B")
 
-    def grant(self, project, topic="", *, starts=None, expires=None, revoked=None):
+    def grant(self, project, topic="", *, role=ProjectGrant.Role.VIEWER, starts=None, expires=None, revoked=None):
         now = timezone.now()
         return ProjectGrant.objects.create(
-            project=project, user=self.user, topic=topic, role=ProjectGrant.Role.VIEWER,
+            project=project, user=self.user, topic=topic, role=role,
             starts_at=starts or now - timedelta(minutes=1),
             expires_at=expires or now + timedelta(minutes=1),
             revoked_at=revoked, created_by=self.user,
@@ -92,3 +92,45 @@ class AccessibleProjectsTests(TestCase):
         from django.contrib.auth.models import AnonymousUser
         with self.assertRaises(Http404):
             get_accessible_project_or_404(AnonymousUser(), self.project_a.pk, topic="vistoria")
+
+    def test_action_permissions_follow_role_and_fail_closed(self):
+        from .access import has_project_permission
+
+        self.grant(self.project_a, "vistoria", role=ProjectGrant.Role.VIEWER)
+        self.assertTrue(has_project_permission(self.user, self.project_a.pk, topic="vistoria", action="read"))
+        self.assertFalse(has_project_permission(self.user, self.project_a.pk, topic="vistoria", action="update"))
+        self.assertFalse(has_project_permission(self.user, self.project_a.pk, topic="vistoria", action="unknown"))
+
+    def test_contributor_reviewer_and_manager_have_distinct_actions(self):
+        from .access import has_project_permission
+
+        cases = (
+            (ProjectGrant.Role.CONTRIBUTOR, "create", True, "review", False),
+            (ProjectGrant.Role.REVIEWER, "review", True, "update", False),
+            (ProjectGrant.Role.MANAGER, "manage", True, "update", True),
+        )
+        for index, (role, allowed_action, allowed, denied_action, denied) in enumerate(cases):
+            project = Project.objects.create(
+                organization=self.org_a, name=f"Projeto papel {index}", code=f"ROLE-{index}"
+            )
+            self.grant(project, "vistoria", role=role)
+            self.assertEqual(
+                has_project_permission(self.user, project.pk, topic="vistoria", action=allowed_action),
+                allowed,
+            )
+            self.assertEqual(
+                has_project_permission(self.user, project.pk, topic="vistoria", action=denied_action),
+                denied,
+            )
+
+    def test_action_permission_denies_expired_grant(self):
+        from .access import has_project_permission
+
+        now = timezone.now()
+        self.grant(
+            self.project_a, "vistoria", role=ProjectGrant.Role.MANAGER,
+            starts=now - timedelta(hours=2), expires=now - timedelta(hours=1),
+        )
+        self.assertFalse(
+            has_project_permission(self.user, self.project_a.pk, topic="vistoria", action="manage", at=now)
+        )
