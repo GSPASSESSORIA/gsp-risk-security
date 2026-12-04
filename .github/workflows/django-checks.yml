@@ -1,9 +1,11 @@
 name: Django checks
 on:
   push:
-    branches: ["dev/mvp-foundation"]
+    branches: ["dev/**"]
   pull_request:
-    branches: ["main"]
+    branches: ["main", "dev/**"]
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest

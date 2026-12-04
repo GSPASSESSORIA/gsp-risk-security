@@ -64,3 +64,21 @@ def get_accessible_project_or_404(user, project_id, *, topic, at=None):
         return accessible_projects(user, topic=topic, at=at).get(pk=project_id)
     except Project.DoesNotExist:
         raise Http404("Projeto não encontrado.") from None
+
+
+def resolve_project_for_action_or_404(user, project_id, *, topic, action, at=None):
+    """
+    Resolve a project only when the caller has the requested action permission.
+
+    Use this at the start of every project-scoped view before reading or
+    mutating project data. Unknown actions and unauthorized IDs deliberately
+    share the same 404 response.
+    """
+    if not has_project_permission(
+        user, project_id, topic=topic, action=action, at=at
+    ):
+        raise Http404("Projeto não encontrado.")
+
+    return get_accessible_project_or_404(
+        user, project_id, topic=topic, at=at
+    )

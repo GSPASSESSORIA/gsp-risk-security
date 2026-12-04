@@ -134,3 +134,74 @@ class AccessibleProjectsTests(TestCase):
         self.assertFalse(
             has_project_permission(self.user, self.project_a.pk, topic="vistoria", action="manage", at=now)
         )
+
+
+    def test_action_resolver_hides_project_when_role_lacks_action(self):
+        from .access import resolve_project_for_action_or_404
+
+        self.grant(self.project_a, "vistoria", role=ProjectGrant.Role.VIEWER)
+        with self.assertRaises(Http404):
+            resolve_project_for_action_or_404(
+                self.user, self.project_a.pk, topic="vistoria", action="update"
+            )
+
+    def test_action_resolver_allows_only_matching_topic_and_action(self):
+        from .access import resolve_project_for_action_or_404
+
+        self.grant(self.project_a, "vistoria", role=ProjectGrant.Role.CONTRIBUTOR)
+        self.assertEqual(
+            resolve_project_for_action_or_404(
+                self.user, self.project_a.pk, topic="vistoria", action="update"
+            ),
+            self.project_a,
+        )
+        with self.assertRaises(Http404):
+            resolve_project_for_action_or_404(
+                self.user, self.project_a.pk, topic="financeiro", action="update"
+            )
+
+    def test_action_resolver_denies_anonymous_user(self):
+        from .access import resolve_project_for_action_or_404
+        from django.contrib.auth.models import AnonymousUser
+
+        with self.assertRaises(Http404):
+            resolve_project_for_action_or_404(
+                AnonymousUser(), self.project_a.pk, topic="vistoria", action="read"
+            )
+
+
+    def test_action_resolver_denies_revoked_grant(self):
+        from .access import resolve_project_for_action_or_404
+
+        now = timezone.now()
+        self.grant(
+            self.project_a, "vistoria", role=ProjectGrant.Role.MANAGER,
+            starts=now - timedelta(hours=1), expires=now + timedelta(hours=1),
+            revoked=now - timedelta(minutes=1),
+        )
+        with self.assertRaises(Http404):
+            resolve_project_for_action_or_404(
+                self.user, self.project_a.pk, topic="vistoria", action="manage", at=now
+            )
+
+    def test_action_resolver_denies_unknown_action(self):
+        from .access import resolve_project_for_action_or_404
+
+        self.grant(self.project_a, "vistoria", role=ProjectGrant.Role.MANAGER)
+        with self.assertRaises(Http404):
+            resolve_project_for_action_or_404(
+                self.user, self.project_a.pk, topic="vistoria", action="export_all"
+            )
+
+    def test_action_resolver_denies_at_exact_expiration_boundary(self):
+        from .access import resolve_project_for_action_or_404
+
+        now = timezone.now()
+        self.grant(
+            self.project_a, "vistoria", role=ProjectGrant.Role.MANAGER,
+            starts=now - timedelta(hours=1), expires=now,
+        )
+        with self.assertRaises(Http404):
+            resolve_project_for_action_or_404(
+                self.user, self.project_a.pk, topic="vistoria", action="manage", at=now
+            )
