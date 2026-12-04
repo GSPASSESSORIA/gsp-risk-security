@@ -1,4 +1,5 @@
 from django.db.models import Q
+from django.http import Http404
 from django.utils import timezone
 
 from .models import Project
@@ -23,3 +24,15 @@ def accessible_projects(user, *, topic, at=None):
         grants__expires_at__gt=instant,
         grants__revoked_at__isnull=True,
     ).distinct()
+
+
+def get_accessible_project_or_404(user, project_id, *, topic, at=None):
+    """
+    Resolve a client-supplied project identifier only inside the caller's
+    currently authorized queryset. Return the same 404 for unknown and
+    unauthorized IDs to avoid disclosing cross-tenant project existence.
+    """
+    try:
+        return accessible_projects(user, topic=topic, at=at).get(pk=project_id)
+    except Project.DoesNotExist:
+        raise Http404("Projeto não encontrado.") from None
