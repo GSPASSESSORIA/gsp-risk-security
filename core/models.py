@@ -52,11 +52,6 @@ class ProjectGrant(models.Model):
         indexes = [models.Index(fields=["project", "user", "starts_at", "expires_at"]) ]
 
     def clean(self):
-        if self.project_id and self.user_id:
-            membership = self.user.project_grants.filter(project__organization_id=self.project.organization_id).exists()
-            # Organization membership is deliberately not inferred from an unrelated project grant.
-            if not membership and self.project.organization_id is None:
-                raise ValidationError("Projeto sem organização válida.")
         if self.expires_at and self.starts_at and self.expires_at <= self.starts_at:
             raise ValidationError({"expires_at": "A expiração deve ser posterior ao início."})
 
