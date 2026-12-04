@@ -168,3 +168,40 @@ class AccessibleProjectsTests(TestCase):
             resolve_project_for_action_or_404(
                 AnonymousUser(), self.project_a.pk, topic="vistoria", action="read"
             )
+
+
+    def test_action_resolver_denies_revoked_grant(self):
+        from .access import resolve_project_for_action_or_404
+
+        now = timezone.now()
+        self.grant(
+            self.project_a, "vistoria", role=ProjectGrant.Role.MANAGER,
+            starts=now - timedelta(hours=1), expires=now + timedelta(hours=1),
+            revoked=now - timedelta(minutes=1),
+        )
+        with self.assertRaises(Http404):
+            resolve_project_for_action_or_404(
+                self.user, self.project_a.pk, topic="vistoria", action="manage", at=now
+            )
+
+    def test_action_resolver_denies_unknown_action(self):
+        from .access import resolve_project_for_action_or_404
+
+        self.grant(self.project_a, "vistoria", role=ProjectGrant.Role.MANAGER)
+        with self.assertRaises(Http404):
+            resolve_project_for_action_or_404(
+                self.user, self.project_a.pk, topic="vistoria", action="export_all"
+            )
+
+    def test_action_resolver_denies_at_exact_expiration_boundary(self):
+        from .access import resolve_project_for_action_or_404
+
+        now = timezone.now()
+        self.grant(
+            self.project_a, "vistoria", role=ProjectGrant.Role.MANAGER,
+            starts=now - timedelta(hours=1), expires=now,
+        )
+        with self.assertRaises(Http404):
+            resolve_project_for_action_or_404(
+                self.user, self.project_a.pk, topic="vistoria", action="manage", at=now
+            )
