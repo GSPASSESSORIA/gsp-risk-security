@@ -134,3 +134,44 @@ class AccessibleProjectsTests(TestCase):
         self.assertFalse(
             has_project_permission(self.user, self.project_a.pk, topic="vistoria", action="manage", at=now)
         )
+
+
+class InactiveTenantGuardTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="inactive-scope-user")
+        self.org = Organization.objects.create(name="Empresa fictícia inativa", slug="inactive-scope")
+        self.project = Project.objects.create(
+            organization=self.org, name="Projeto inativo", code="INACTIVE-1"
+        )
+        now = timezone.now()
+        self.grant = ProjectGrant.objects.create(
+            project=self.project,
+            user=self.user,
+            role=ProjectGrant.Role.MANAGER,
+            topic="vistoria",
+            starts_at=now - timedelta(minutes=1),
+            expires_at=now + timedelta(hours=1),
+            created_by=self.user,
+        )
+
+    def test_inactive_project_is_not_accessible(self):
+        from .access import accessible_projects, has_project_permission
+        self.project.active = False
+        self.project.save(update_fields=["active"])
+        self.assertFalse(accessible_projects(self.user, topic="vistoria").exists())
+        self.assertFalse(
+            has_project_permission(
+                self.user, self.project.pk, topic="vistoria", action="manage"
+            )
+        )
+
+    def test_inactive_organization_is_not_accessible(self):
+        from .access import accessible_projects, has_project_permission
+        self.org.active = False
+        self.org.save(update_fields=["active"])
+        self.assertFalse(accessible_projects(self.user, topic="vistoria").exists())
+        self.assertFalse(
+            has_project_permission(
+                self.user, self.project.pk, topic="vistoria", action="read"
+            )
+        )
