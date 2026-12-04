@@ -32,12 +32,12 @@ ASGI_APPLICATION = "config.asgi.application"
 
 database_url = os.environ.get("DATABASE_URL")
 if database_url:
-    is_postgres = database_url.startswith(("postgres://", "postgresql://"))
+    require_database_ssl = os.environ.get("DATABASE_SSL_REQUIRE", "false").lower() == "true"
     DATABASES = {
         "default": dj_database_url.parse(
             database_url,
             conn_max_age=60,
-            ssl_require=is_postgres and not DEBUG,
+            ssl_require=require_database_ssl,
         )
     }
 else:
