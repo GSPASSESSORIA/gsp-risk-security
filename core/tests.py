@@ -74,3 +74,10 @@ class AccessibleProjectsTests(TestCase):
         from .access import accessible_projects
         from django.contrib.auth.models import AnonymousUser
         self.assertFalse(accessible_projects(AnonymousUser(), topic="vistoria").exists())
+
+    def test_topic_cannot_be_combined_with_a_different_active_grant(self):
+        from .access import accessible_projects
+        now = timezone.now()
+        self.grant(self.project_a, "financeiro", starts=now - timedelta(minutes=1), expires=now + timedelta(hours=1))
+        self.grant(self.project_a, "vistoria", starts=now - timedelta(hours=2), expires=now - timedelta(hours=1))
+        self.assertFalse(accessible_projects(self.user, topic="vistoria", at=now).exists())
