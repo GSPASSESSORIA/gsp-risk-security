@@ -29,3 +29,48 @@ class ProjectGrantTests(TestCase):
         grant = ProjectGrant(project=self.project, user=self.user, role=ProjectGrant.Role.VIEWER, starts_at=now, expires_at=now, created_by=self.user)
         with self.assertRaises(ValidationError):
             grant.full_clean()
+
+
+class AccessibleProjectsTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="scope-user")
+        self.org_a = Organization.objects.create(name="Empresa fictícia A", slug="scope-a")
+        self.org_b = Organization.objects.create(name="Empresa fictícia B", slug="scope-b")
+        self.project_a = Project.objects.create(organization=self.org_a, name="Projeto A", code="A")
+        self.project_b = Project.objects.create(organization=self.org_b, name="Projeto B", code="B")
+
+    def grant(self, project, topic="", *, starts=None, expires=None, revoked=None):
+        now = timezone.now()
+        return ProjectGrant.objects.create(
+            project=project,
+            user=self.user,
+            topic=topic,
+            role=ProjectGrant.Role.VIEWER,
+            starts_at=starts or now - timedelta(minutes=1),
+            expires_at=expires or now + timedelta(minutes=1),
+            revoked_at=revoked,
+            created_by=self.user,
+        )
+
+    def test_scope_is_limited_to_granted_project_and_topic(self):
+        from .access import accessible_projects
+        self.grant(self.project_a, "vistoria")
+        self.assertQuerySetEqual(
+            accessible_projects(self.user, topic="vistoria"),
+            [self.project_a],
+            transform=lambda project: project,
+        )
+        self.assertFalse(accessible_projects(self.user, topic="financeiro").exists())
+        self.assertFalse(accessible_projects(self.user, topic="vistoria").filter(pk=self.project_b.pk).exists())
+
+    def test_expired_and_revoked_grants_are_denied(self):
+        from .access import accessible_projects
+        now = timezone.now()
+        self.grant(self.project_a, starts=now - timedelta(hours=2), expires=now - timedelta(hours=1))
+        self.grant(self.project_b, starts=now - timedelta(minutes=2), expires=now + timedelta(hours=1), revoked=now - timedelta(seconds=1))
+        self.assertFalse(accessible_projects(self.user, topic="vistoria", at=now).exists())
+
+    def test_anonymous_user_is_denied(self):
+        from .access import accessible_projects
+        from django.contrib.auth.models import AnonymousUser
+        self.assertFalse(accessible_projects(AnonymousUser(), topic="vistoria").exists())
