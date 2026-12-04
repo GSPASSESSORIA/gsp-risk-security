@@ -1,9 +1,11 @@
 from datetime import timedelta
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
+from django.http import Http404
 from django.test import TestCase
 from django.utils import timezone
 from .models import Organization, Project, ProjectGrant
+
 
 class ProjectGrantTests(TestCase):
     def setUp(self):
@@ -42,24 +44,16 @@ class AccessibleProjectsTests(TestCase):
     def grant(self, project, topic="", *, starts=None, expires=None, revoked=None):
         now = timezone.now()
         return ProjectGrant.objects.create(
-            project=project,
-            user=self.user,
-            topic=topic,
-            role=ProjectGrant.Role.VIEWER,
+            project=project, user=self.user, topic=topic, role=ProjectGrant.Role.VIEWER,
             starts_at=starts or now - timedelta(minutes=1),
             expires_at=expires or now + timedelta(minutes=1),
-            revoked_at=revoked,
-            created_by=self.user,
+            revoked_at=revoked, created_by=self.user,
         )
 
     def test_scope_is_limited_to_granted_project_and_topic(self):
         from .access import accessible_projects
         self.grant(self.project_a, "vistoria")
-        self.assertQuerySetEqual(
-            accessible_projects(self.user, topic="vistoria"),
-            [self.project_a],
-            transform=lambda project: project,
-        )
+        self.assertQuerySetEqual(accessible_projects(self.user, topic="vistoria"), [self.project_a], transform=lambda project: project)
         self.assertFalse(accessible_projects(self.user, topic="financeiro").exists())
         self.assertFalse(accessible_projects(self.user, topic="vistoria").filter(pk=self.project_b.pk).exists())
 
@@ -81,3 +75,20 @@ class AccessibleProjectsTests(TestCase):
         self.grant(self.project_a, "financeiro", starts=now - timedelta(minutes=1), expires=now + timedelta(hours=1))
         self.grant(self.project_a, "vistoria", starts=now - timedelta(hours=2), expires=now - timedelta(hours=1))
         self.assertFalse(accessible_projects(self.user, topic="vistoria", at=now).exists())
+
+    def test_resolver_returns_only_authorized_project(self):
+        from .access import get_accessible_project_or_404
+        self.grant(self.project_a, "vistoria")
+        self.assertEqual(get_accessible_project_or_404(self.user, self.project_a.pk, topic="vistoria"), self.project_a)
+
+    def test_resolver_hides_cross_organization_project_existence(self):
+        from .access import get_accessible_project_or_404
+        self.grant(self.project_a, "vistoria")
+        with self.assertRaises(Http404):
+            get_accessible_project_or_404(self.user, self.project_b.pk, topic="vistoria")
+
+    def test_resolver_returns_404_for_anonymous_user(self):
+        from .access import get_accessible_project_or_404
+        from django.contrib.auth.models import AnonymousUser
+        with self.assertRaises(Http404):
+            get_accessible_project_or_404(AnonymousUser(), self.project_a.pk, topic="vistoria")
